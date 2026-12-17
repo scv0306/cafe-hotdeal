@@ -460,7 +460,7 @@ def src_yeokdaega(now):
         price_dates = [h.get("date") for h in (d.get("priceHistory") or []) if isinstance(h, dict) and h.get("date")]
         note_date = re.match(r'\s*(\d{4}-\d{2}-\d{2})', str(d.get("note") or ""))
         stamps = list(price_dates) + ([note_date.group(1)] if note_date else [])
-        if not stamps or not recent_date(max(stamps), now):
+        if not stamps or not recent_date(max(stamps), now, days=0):
             skipped_old += 1
             continue
         pts = [_int(h.get("price")) for h in (d.get("priceHistory") or []) if isinstance(h, dict)]
@@ -477,7 +477,7 @@ def src_yeokdaega(now):
                                posted_at=parse_iso(str(max(stamps)) + "T00:00:00+09:00"),
                                cafe=False))
     if not items:
-        raise ValueError("24시간 안에 확인된 70%%↑ 딜 없음(오래된 딜 %d건 제외)" % skipped_old)
+        raise ValueError("오늘 확인된 70%%↑ 딜 없음(오래된 딜 %d건 제외)" % skipped_old)
     return [x for x in items if x]
 
 
