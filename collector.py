@@ -533,11 +533,24 @@ def src_hotdealview(now):
             continue                      # 오래된 글의 금액은 지금과 다를 수 있다
         pct = re.search(r"할인율\s*(\d+)%", desc)
         price = re.search(r"현재가\s*([\d,]+)원", desc)
+        per = re.search(r"1개당\s*([\d,]+)원", desc)
+        media = re.search(r'<media:content[^>]+url="([^"]+)"', b)
+        img_url = html.unescape(media.group(1)).strip() if media else None
+        sale_val = _int(price.group(1)) if price else None
+        per_val = _int(per.group(1)) if per else None
+        unit_hint = ""
+        if sale_val and per_val and per_val > 0 and sale_val >= per_val * 2:
+            est_qty = round(sale_val / per_val)
+            if est_qty >= 2 and not re.search(r"\d+\s*(개|팩|입|병|포|세트|박스|통|롤|매|봉|캔|g|kg|ml|L)\b", title, re.I):
+                unit_hint = f" · 약 {est_qty}개(개당 {per_val:,}원)"
+        elif not re.search(r"\d+\s*(개|팩|입|병|포|세트|박스|통|롤|매|봉|캔|g|kg|ml|L)\b", title, re.I):
+            unit_hint = " · 수량·옵션 미표기(쿠팡 확인)"
         items.append(make_deal(mall="coupang", pid=slug.group(1), name=title,
-                               sale=_int(price.group(1)) if price else None,
+                               sale=sale_val,
                                pct=pct.group(1) if pct else None,
+                               img=img_url,
                                source="핫딜뷰", posted_at=ts,
-                               note="핫딜뷰 표기 할인율", cafe=False))
+                               note="핫딜뷰 표기 할인율" + unit_hint, cafe=False))
     return [x for x in items if x]
 
 
