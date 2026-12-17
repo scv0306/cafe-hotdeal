@@ -93,6 +93,7 @@
     width: 78px; height: 78px; flex: 0 0 78px; border-radius: 10px;
     background: var(--chip-bg); overflow: hidden;
     display: flex; align-items: center; justify-content: center; color: var(--muted);
+    text-decoration: none; cursor: pointer;
   }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb svg { width: 30px; height: 30px; opacity: 0.45; }
@@ -229,7 +230,7 @@
 
     var label = d.mall === 'naver' ? '네이버에서 보기' : '쿠팡에서 보기';
     return '<div class="card" data-mall="' + esc(d.mall) + '">'
-      + '<div class="thumb" data-letter="' + esc(letter) + '">' + img + '</div>'
+      + '<a class="thumb" data-letter="' + esc(letter) + '" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer nofollow" aria-label="' + esc(d.name) + ' ' + label + '">' + img + '</a>'
       + '<div class="body">'
       + '<div class="badges">' + badges.join('') + '</div>'
       + '<p class="name">' + esc(d.name) + '</p>'
