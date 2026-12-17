@@ -699,6 +699,33 @@ def _cafe_body(clubid, referer, aid):
     return hrefs, imgs
 
 
+def _is_naver_product_url(u):
+    """스마트스토어·브랜드스토어의 상품 페이지인지(/products/ 포함)."""
+    try:
+        parts = urllib.parse.urlsplit(u)
+    except Exception:
+        return False
+    host = parts.netloc.lower()
+    ok_host = any(host == h or host.endswith("." + h) for h in
+                  ("smartstore.naver.com", "brand.naver.com"))
+    return ok_host and "/products/" in parts.path
+
+
+def _pick_naver_product(hrefs, name):
+    """한 글에 네이버 링크가 여러 개면 상품 페이지(/products/)를 행사 페이지보다 먼저 고른다."""
+    cands = [h for h in hrefs if any(k in h for k in NAVER_HINTS)][:4]
+    fallback = None
+    for h in cands:
+        u = naver_link(h, name)
+        if not _is_naver_deal_page(u):
+            continue
+        if _is_naver_product_url(u):
+            return u
+        if fallback is None:
+            fallback = u
+    return fallback
+
+
 def _pick_link(hrefs, kind):
     hints = COUPANG_HINTS if kind == "coupang" else NAVER_HINTS
     for u in hrefs:
@@ -922,8 +949,8 @@ def src_cafe(cafe, now, max_age_h=3, limit=15):
                              img=_pick_img(imgs), source=cafe["label"], posted_at=ts,
                              note="커뮤니티 특가", cafe=True)
         pid = "%s%d" % (cafe["key"][:3], a["articleId"])
-        url = naver_link(link, clean_name(a["_subject"]))
-        if not _is_naver_deal_page(url):
+        url = _pick_naver_product(hrefs, clean_name(a["_subject"]))
+        if not url or not _is_naver_deal_page(url):
             return None
         return make_deal(mall="naver", pid=pid, name=a["_subject"], sale=price,
                          img=_pick_img(imgs), source=cafe["label"], posted_at=ts,

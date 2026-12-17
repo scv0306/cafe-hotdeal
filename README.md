@@ -4,7 +4,7 @@
 서버 없이 **GitHub Actions + GitHub Pages** 만으로 돌아갑니다.
 
 - 웹 주소: `https://scv0306.github.io/cafe-hotdeal/`
-- 수집 주기: 15분마다 (GitHub Actions)
+- 수집 주기: 5분마다 (GitHub Actions)
 - 표시 기준: 발견한 지 **2시간** 이내인 딜만 (지난 딜은 자동으로 내려갑니다)
 
 ## 화면
@@ -24,7 +24,7 @@ docs/index.html                  화면(카드 목록·필터)
 docs/deals.json                  수집 결과(자동 커밋)
 docs/manifest.json, docs/sw.js   PWA(홈 화면 추가·오프라인)
 docs/icon-192.png, icon-512.png  앱 아이콘
-.github/workflows/update-deals.yml  15분마다 수집·커밋
+.github/workflows/update-deals.yml  5분마다 수집·커밋
 ```
 
 `collector.py` 는 `docs/deals.json` 을 읽어 **이전에 본 딜의 최초 발견 시각(firstSeen)** 을 이어받습니다.
