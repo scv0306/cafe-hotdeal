@@ -240,7 +240,7 @@
     var cu = deals.filter(function (d) { return d.mall === 'coupang'; }).length;
     var nv = deals.length - cu;
     countEl.textContent = shown.length + '건 표시 (전체 ' + deals.length + '건)';
-    summaryEl.textContent = '쿠팡 ' + cu + ' · 네이버 ' + nv + ' · 2시간 이내 새 딜만';
+    summaryEl.textContent = ' · 쿠팡 ' + cu + ' · 네이버 ' + nv + ' · 2시간 이내 새 딜만';
     document.querySelectorAll('.mall-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.mall === mall);
     });

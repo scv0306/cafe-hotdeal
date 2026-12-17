@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo
 # ------------------------------------------------------------------ 설정
 AFF_TAG = "AF0903137"          # 쿠팡 파트너스 추적 태그(공개 서비스에 필요한 값)
 KEEP_MINUTES = 120             # 발견 후 2시간이 지난 딜은 목록에서 내린다
+SOURCE_MAX_AGE_H = 24          # 사이트가 가격을 확인한 시각이 이보다 오래된 딜은 뺀다
 MAX_DEALS = 120                # 페이지에 싣는 최대 건수
 KST = ZoneInfo("Asia/Seoul")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -211,6 +212,10 @@ def make_deal(*, mall, pid, name, sale, orig=None, pct=None, img=None, source,
     pct = _int(pct)
     if pct is None and orig:
         pct = int(round((orig - sale) * 100 / orig))
+    if pct is not None and orig:
+        calc = int(round((orig - sale) * 100 / orig))
+        if abs(calc - pct) > 15:
+            pct = calc                    # 사이트 표기 할인율이 정가·판매가와 어긏나면 계산값을 쓴다
     if pct is not None and (pct < 0 or pct > 99):
         pct = None
     # 사이트 소스는 70% 이상만, 카페·커뮤니티가 사람이 올린 특가는 그대로 싣는다.
@@ -402,6 +407,22 @@ def parse_iso(s):
         return None
 
 
+def recent_date(value, now, days=1):
+    """'YYYY-MM-DD' 가 KST 기준 오늘 또는 그 전날(days=1)인지.
+
+    날짜만 알려 주는 소스는 시각을 모르므로, 하루 전 것까지 '24시간 안'으로 본다.
+    """
+    m = re.match(r'\s*(\d{4})-(\d{2})-(\d{2})', str(value or ""))
+    if not m:
+        return False
+    try:
+        d = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), tzinfo=KST).date()
+    except ValueError:
+        return False
+    today = datetime.fromtimestamp(now, KST).date()
+    return d >= today - timedelta(days=days)
+
+
 def parse_rfc822(s):
     try:
         return int(parsedate_to_datetime(s).timestamp())
@@ -424,6 +445,7 @@ def src_yeokdaega(now):
     if not isinstance(deals, list):
         raise ValueError("window.DEALS 를 읽지 못함(형식 변경?)")
     items = []
+    skipped_old = 0
     for d in deals:
         if not isinstance(d, dict) or d.get("platform") != "coupang":
             continue
@@ -432,6 +454,14 @@ def src_yeokdaega(now):
             continue
         sale, orig, pct = _int(d.get("sale")), _int(d.get("orig")), _int(d.get("pct"))
         if not sale or not orig:
+            continue
+        # 이 사이트는 지난 날짜에 올린 딜을 계속 싣고 있다. 가격을 마지막으로 확인한 날짜가
+        # 오늘(또는 하루 전)인 것만 '지금 험딜'로 본다 — 오래된 금액이 오르내리는 것을 막는다.
+        price_dates = [h.get("date") for h in (d.get("priceHistory") or []) if isinstance(h, dict) and h.get("date")]
+        note_date = re.match(r'\s*(\d{4}-\d{2}-\d{2})', str(d.get("note") or ""))
+        stamps = list(price_dates) + ([note_date.group(1)] if note_date else [])
+        if not stamps or not recent_date(max(stamps), now):
+            skipped_old += 1
             continue
         pts = [_int(h.get("price")) for h in (d.get("priceHistory") or []) if isinstance(h, dict)]
         pts = [p for p in pts if p]
@@ -444,7 +474,10 @@ def src_yeokdaega(now):
             img = "https://yeokdaega.pages.dev/" + str(img).lstrip("/")
         items.append(make_deal(mall="coupang", pid=pid, name=d.get("name"), sale=sale,
                                orig=orig, pct=pct, img=img, source="오늘역대가",
+                               posted_at=parse_iso(str(max(stamps)) + "T00:00:00+09:00"),
                                cafe=False))
+    if not items:
+        raise ValueError("24시간 안에 확인된 70%%↑ 딜 없음(오래된 딜 %d건 제외)" % skipped_old)
     return [x for x in items if x]
 
 
@@ -467,12 +500,15 @@ def src_hotdealview(now):
         slug = re.search(r"live-coupang-(\d+)", link)
         if not slug:
             continue
+        ts = parse_rfc822(tag(b, "pubDate"))
+        if not ts or now - ts > SOURCE_MAX_AGE_H * 3600:
+            continue                      # 오래된 글의 금액은 지금과 다를 수 있다
         pct = re.search(r"할인율\s*(\d+)%", desc)
         price = re.search(r"현재가\s*([\d,]+)원", desc)
         items.append(make_deal(mall="coupang", pid=slug.group(1), name=title,
                                sale=_int(price.group(1)) if price else None,
                                pct=pct.group(1) if pct else None,
-                               source="핫딜뷰", posted_at=parse_rfc822(tag(b, "pubDate")),
+                               source="핫딜뷰", posted_at=ts,
                                note="핫딜뷰 표기 할인율", cafe=False))
     return [x for x in items if x]
 
@@ -515,11 +551,14 @@ def src_hotdealmon(now):
         pid = slug[1:]
         if not pid.isdigit():
             continue
+        checked = parse_iso(d.get("checked_at"))
+        if not checked or now - checked > SOURCE_MAX_AGE_H * 3600:
+            continue                      # 확인한 지 오래된 가격은 지금과 다를 수 있다
         items.append(make_deal(mall="coupang", pid=pid,
                                name=d.get("name") or d.get("title"),
                                sale=d.get("sale_price"), orig=d.get("origin_price"),
                                pct=d.get("discount_rate"), source="핫딜몬",
-                               posted_at=parse_iso(d.get("checked_at")),
+                               posted_at=checked,
                                note="사람이 확인한 가격", cafe=False))
     if not items and not found:
         raise ValueError("deals 배열 없음(형식 변경?)")
@@ -1079,9 +1118,10 @@ def main(argv=None):
     deals = []
     for x in merged.values():
         p = prev.get(x["id"])
-        first_seen = x.get("postedAt") or now
-        if p and p.get("firstSeen"):
-            first_seen = min(int(p["firstSeen"]), first_seen) if x.get("postedAt") else int(p["firstSeen"])
+        # 발견 시각은 '우리가 처음 본 때'다. 글이 더 새로우면 그 게시 시각부터 센다.
+        first_seen = int(p["firstSeen"]) if p and p.get("firstSeen") else now
+        if x.get("postedAt") and int(x["postedAt"]) > first_seen:
+            first_seen = int(x["postedAt"])
         if now - first_seen > keep_sec:
             continue
         x["firstSeen"] = int(first_seen)
