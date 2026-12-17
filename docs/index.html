@@ -71,15 +71,16 @@
   @keyframes sp { to { transform: rotate(360deg); } }
 
   /* 몰 필터 */
-  .mall-bar { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 14px 0 10px; }
+  .mall-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 14px 0 10px; }
   .mall-btn {
     border: 1.5px solid var(--line); background: var(--card); color: var(--ink);
-    border-radius: 12px; padding: 11px 6px; font-size: 14px; font-weight: 800;
-    font-family: inherit; cursor: pointer; text-align: center; touch-action: manipulation;
+    border-radius: 12px; padding: 11px 4px; font-size: 13px; font-weight: 800;
+    font-family: inherit; cursor: pointer; text-align: center; touch-action: manipulation; white-space: nowrap;
   }
   .mall-btn.active[data-mall="all"] { background: #111827; color: #fff; border-color: #111827; }
   .mall-btn.active[data-mall="coupang"] { background: #e11d48; color: #fff; border-color: #e11d48; }
   .mall-btn.active[data-mall="naver"] { background: #03c75a; color: #fff; border-color: #03c75a; }
+  .mall-btn.active[data-mall="other"] { background: #4f46e5; color: #fff; border-color: #4f46e5; }
   .count-text { font-size: 12px; color: var(--muted); font-weight: 700; margin: 0 2px 8px; }
 
   /* 카드 목록 */
@@ -108,6 +109,7 @@
   }
   .badge.coupang { background: #ffe4e6; color: #be123c; }
   .badge.naver { background: #dcfce7; color: #15803d; }
+  .badge.other { background: #eef2ff; color: #4338ca; }
   .badge.new { background: #16a34a; color: #fff; }
   .badge.low { background: #2563eb; color: #fff; }
   .badge.pct { background: var(--hot-bg); color: var(--hot); }
@@ -160,6 +162,7 @@
     <button class="mall-btn active" type="button" data-mall="all">전체</button>
     <button class="mall-btn" type="button" data-mall="coupang">🛒 쿠팡</button>
     <button class="mall-btn" type="button" data-mall="naver">🟢 네이버</button>
+    <button class="mall-btn" type="button" data-mall="other">🏬 기타</button>
   </div>
 
   <div class="count-text" id="countText"></div>
@@ -248,7 +251,9 @@
     var badges = [];
     badges.push(d.mall === 'naver'
       ? '<span class="badge naver">🟢 네이버</span>'
-      : '<span class="badge coupang">🛒 쿠팡</span>');
+      : d.mall === 'coupang'
+        ? '<span class="badge coupang">🛒 쿠팡</span>'
+        : '<span class="badge other">🏬 ' + esc(d.mallLabel || '기타') + '</span>');
     badges.push(catBadge(d));
     if (d.pct) badges.push('<span class="badge pct">' + d.pct + '% OFF</span>');
     if (d.isNew) badges.push('<span class="badge new">NEW</span>');
@@ -263,7 +268,7 @@
     note.push(d.postedAt ? ago(d.postedAt) + ' 등록' : ago(d.firstSeen) + ' 발견');
     if (d.note) note.push(d.note);
 
-    var label = d.mall === 'naver' ? '네이버에서 보기' : '쿠팡에서 보기';
+    var label = d.mall === 'naver' ? '네이버에서 보기' : d.mall === 'coupang' ? '쿠팡에서 보기' : esc(d.mallLabel || '기타') + ' 보기';
     return '<div class="card" data-mall="' + esc(d.mall) + '">'
       + '<a class="thumb" data-letter="' + esc(letter) + '" href="' + esc(d.url) + '" target="_blank" rel="noopener noreferrer nofollow" aria-label="' + esc(d.name) + ' ' + label + '">' + img + '</a>'
       + '<div class="body">'
@@ -282,9 +287,10 @@
     var shown = deals.filter(function (d) { return mall === 'all' || d.mall === mall; });
     listEl.innerHTML = shown.map(card).join('');
     var cu = deals.filter(function (d) { return d.mall === 'coupang'; }).length;
-    var nv = deals.length - cu;
+    var nv = deals.filter(function (d) { return d.mall === 'naver'; }).length;
+    var ot = deals.filter(function (d) { return d.mall === 'other'; }).length;
     countEl.textContent = shown.length + '건 표시 (전체 ' + deals.length + '건)';
-    summaryEl.textContent = '쿠팡 ' + cu + ' · 네이버 ' + nv + ' · 3시간 이내 새 딜만';
+    summaryEl.textContent = '쿠팡 ' + cu + ' · 네이버 ' + nv + ' · 기타 ' + ot + ' · 3시간 이내 새 딜만';
     document.querySelectorAll('.mall-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.mall === mall);
     });

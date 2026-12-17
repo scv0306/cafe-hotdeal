@@ -250,7 +250,7 @@ def norm_cat(raw):
 
 
 def make_deal(*, mall, pid, name, sale, orig=None, pct=None, img=None, source,
-              posted_at=None, url=None, note="", cafe=True, cat=None):
+              posted_at=None, url=None, note="", cafe=True, cat=None, mall_label=None):
     """수집 항목 하나를 카드용 dict 로 정리한다. 조건에 안 맞으면 None."""
     if not pid or not name:
         return None
@@ -287,8 +287,9 @@ def make_deal(*, mall, pid, name, sale, orig=None, pct=None, img=None, source,
         if not img.startswith("http"):
             img = None
     return {
-        "id": "%s_%s" % ("c" if mall == "coupang" else "n", pid),
+        "id": "%s_%s" % (mall[0], pid),
         "mall": mall,
+        "mallLabel": mall_label,
         "name": name,
         "sale": sale,
         "orig": orig,
@@ -1086,14 +1087,29 @@ def _sumimasen_comm(href):
     return "핫딜모음"
 
 
-def src_sumimasen(now, max_age_h=4, limit=50):
+def src_sumimasen(now, max_age_h=4, limit=80):
     out, seen = [], set()
-    for store_q, mall in (("쿠팡", "coupang"), ("네이버", "naver")):
+    stores = [
+        ("쿠팡", "coupang", None, 25),
+        ("네이버", "naver", None, 20),
+        ("지마켓", "other", "G마켓", 8),
+        ("11번가", "other", "11번가", 8),
+        ("SSG", "other", "SSG", 6),
+        ("옥션", "other", "옥션", 6),
+        ("롯데온", "other", "롯데온", 6),
+        ("카카오톡딜", "other", "카카오톡딜", 6),
+        ("오늘의집", "other", "오늘의집", 6),
+        ("토스", "other", "토스", 5),
+        ("무신사", "other", "무신사", 5),
+        ("컬리", "other", "컬리", 5),
+    ]
+    for store_q, mall, m_label, cap in stores:
         u = "https://hotdeal.sumimasen.dev/?store=%s" % urllib.parse.quote(store_q)
         try:
             body = fetch(u, referer="https://hotdeal.sumimasen.dev/")
         except Exception:
             continue
+        store_cnt = 0
         for blk in body.split('<article class="deal-row">')[1:]:
             if "종료" in blk[:300]:
                 continue
@@ -1119,7 +1135,7 @@ def src_sumimasen(now, max_age_h=4, limit=50):
                 if m2 != "coupang":
                     continue
                 link = l2
-            else:
+            elif mall == "naver":
                 if aid:
                     m2, l2 = _safe(_arca_link, aid.group(1)) or (None, None)
                     if m2 == "naver":
@@ -1140,7 +1156,7 @@ def src_sumimasen(now, max_age_h=4, limit=50):
                                  img=htmllib.unescape(img_m.group(1)) if img_m else None,
                                  source="%s(핫딜모음)" % comm, posted_at=ts,
                                  note="커뮤니티 특가", cafe=True)
-            else:
+            elif mall == "naver":
                 item = make_deal(mall="naver",
                                  pid="sm" + hashlib.md5(title.encode("utf-8")).hexdigest()[:10],
                                  name=title, sale=_num(p_m.group(1)) if p_m else None,
@@ -1148,11 +1164,22 @@ def src_sumimasen(now, max_age_h=4, limit=50):
                                  source="%s(핫딜모음)" % comm, posted_at=ts,
                                  url=naver_link(link, clean_name(title)),
                                  note="커뮤니티 특가", cafe=True)
+            else:
+                item = make_deal(mall="other", mall_label=m_label,
+                                 pid="sm" + hashlib.md5((m_label + title).encode("utf-8")).hexdigest()[:10],
+                                 name=title, sale=_num(p_m.group(1)) if p_m else None,
+                                 img=htmllib.unescape(img_m.group(1)) if img_m else None,
+                                 source="%s(핫딜모음)" % comm, posted_at=ts,
+                                 url=link,
+                                 note="커뮤니티 특가", cafe=True)
             if item:
                 seen.add(title)
                 out.append(item)
-            if len(out) >= limit:
+                store_cnt += 1
+            if store_cnt >= cap or len(out) >= limit:
                 break
+        if len(out) >= limit:
+            break
     return out
 
 
