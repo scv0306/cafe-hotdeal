@@ -97,6 +97,7 @@
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb svg { width: 30px; height: 30px; opacity: 0.45; }
   .thumb span { font-size: 22px; font-weight: 800; color: var(--muted); opacity: 0.8; }
+  .thumb.noimg::before { content: attr(data-letter); font-size: 22px; font-weight: 800; color: var(--muted); opacity: 0.8; }
   .thumb.ph::after { content: "🛍️"; font-size: 26px; opacity: 0.5; }
   .body { flex: 1; min-width: 0; }
   .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
@@ -197,10 +198,11 @@
   }
 
   function card(d) {
+    var letter = (d.name || '?').replace(/[\[\]()]/g, '').trim().charAt(0) || '?';
     var img = d.img
       ? '<img src="' + esc(d.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"'
-        + ' onerror="var p=this.parentNode;p.innerHTML=\'\';p.className=\'thumb ph\';" />'
-      : '<span>' + esc((d.name || '?').replace(/[\[\]()]/g, '').trim().charAt(0)) + '</span>';
+        + ' onerror="this.parentNode.classList.add(\'noimg\');this.remove();" />'
+      : '<span>' + esc(letter) + '</span>';
     var badges = [];
     badges.push(d.mall === 'naver'
       ? '<span class="badge naver">🟢 네이버</span>'
@@ -222,7 +224,7 @@
 
     var label = d.mall === 'naver' ? '네이버에서 보기' : '쿠팡에서 보기';
     return '<div class="card" data-mall="' + esc(d.mall) + '">'
-      + '<div class="thumb">' + img + '</div>'
+      + '<div class="thumb" data-letter="' + esc(letter) + '">' + img + '</div>'
       + '<div class="body">'
       + '<div class="badges">' + badges.join('') + '</div>'
       + '<p class="name">' + esc(d.name) + '</p>'

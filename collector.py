@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -39,10 +39,15 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 HEADERS = {"User-Agent": UA, "Accept": "*/*", "Accept-Language": "ko-KR,ko;q=0.9"}
 TIMEOUT = 15
 PRODUCT_RE = re.compile(r"/products/(\d+)")
+IMAGE_MAP = {}                  # 상품ID → 썸네일 주소(다른 소스의 사진 없는 딜을 채우는 데 쓴다)
 
 COUPANG_HINTS = ("coupang.com", "coupa.ng", "link.coupang.com", "marginpan.com", "link.zrm.kr")
 NAVER_HINTS = ("naver.me", "smartstore.naver.com", "brand.naver.com",
                "shopping.naver.com", "msearch.shopping.naver.com")
+# 상품·이벤트 페이지로 그대로 열어 줘도 되는 네이버 주소(검색 결과 페이지는 제외)
+NAVER_DEAL_HOSTS = ("smartstore.naver.com", "brand.naver.com", "shopping.naver.com",
+                    "m.shopping.naver.com", "shoppinglive.naver.com", "plusdeal.naver.com",
+                    "gift.naver.com", "m.gift.naver.com", "search.shopping.naver.com")
 
 FOOD_RE = re.compile(
     r'라면|신라면|진라면|불닭|짜파게티|너구리|안성탕면|비빔면|컵라면|우동|쌀국수|국수|냉면|파스타|떡볶이|'
@@ -170,13 +175,34 @@ def unwrap_naver(u):
     return u
 
 
+def _naver_search(name):
+    return "https://msearch.shopping.naver.com/search/all?query=%s" % urllib.parse.quote((name or "")[:40])
+
+
+def _is_naver_deal_page(u):
+    """상품·이벤트 페이지면 True. 검색 결과·브릿지 주소는 False."""
+    try:
+        parts = urllib.parse.urlsplit(u)
+    except Exception:
+        return False
+    host = parts.netloc.lower()
+    if not any(host == h or host.endswith("." + h) for h in NAVER_DEAL_HOSTS):
+        return False
+    if "/search/" in parts.path or "query=" in (parts.query or ""):
+        return False                      # 상품명 검색 결과는 금액이 엉뚱해진다
+    return True
+
+
 def naver_link(url, name):
-    """네이버 링크: 단축·브리지 링크를 벗고, 안 되면 상품명 검색 주소로 돌려준다."""
+    """네이버 링크: 단축·브릿지를 벗고 상품·이벤트 주소를 그대로 준다.
+
+    주소를 확인할 수 없을 때만 상품명 검색으로 돌려준다.
+    """
     if not url:
-        return "https://msearch.shopping.naver.com/search/all?query=%s" % urllib.parse.quote((name or "")[:40])
+        return _naver_search(name)
     cur = unwrap_naver(url)
-    for _ in range(3):
-        if "smartstore.naver.com" in cur or "brand.naver.com" in cur:
+    for _ in range(4):
+        if _is_naver_deal_page(cur):
             break
         try:
             loc = resolve_short(cur)
@@ -185,13 +211,13 @@ def naver_link(url, name):
         if not loc:
             break
         cur = unwrap_naver(loc if loc.startswith("http") else urllib.parse.urljoin(cur, loc))
-    if "smartstore.naver.com" in cur or "brand.naver.com" in cur:
+    if _is_naver_deal_page(cur):
         p = urllib.parse.urlsplit(cur)
         q = [(k, v) for k, v in urllib.parse.parse_qsl(p.query)
              if not k.startswith(("NaPm", "nt_", "utm_", "fbclid"))]
         return urllib.parse.urlunsplit((p.scheme or "https", p.netloc, p.path,
                                         urllib.parse.urlencode(q), ""))
-    return "https://msearch.shopping.naver.com/search/all?query=%s" % urllib.parse.quote((name or "")[:40])
+    return _naver_search(name)
 
 
 def make_deal(*, mall, pid, name, sale, orig=None, pct=None, img=None, source,
@@ -472,6 +498,8 @@ def src_yeokdaega(now):
         img = d.get("img") or d.get("image") or ""
         if img and not str(img).startswith("http"):
             img = "https://yeokdaega.pages.dev/" + str(img).lstrip("/")
+        if img:
+            IMAGE_MAP[str(pid)] = img
         items.append(make_deal(mall="coupang", pid=pid, name=d.get("name"), sale=sale,
                                orig=orig, pct=pct, img=img, source="오늘역대가",
                                posted_at=parse_iso(str(max(stamps)) + "T00:00:00+09:00"),
@@ -554,10 +582,13 @@ def src_hotdealmon(now):
         checked = parse_iso(d.get("checked_at"))
         if not checked or now - checked > SOURCE_MAX_AGE_H * 3600:
             continue                      # 확인한 지 오래된 가격은 지금과 다를 수 있다
+        img = d.get("image") or d.get("img") or ""
+        if img:
+            IMAGE_MAP[str(pid)] = img
         items.append(make_deal(mall="coupang", pid=pid,
                                name=d.get("name") or d.get("title"),
                                sale=d.get("sale_price"), orig=d.get("origin_price"),
-                               pct=d.get("discount_rate"), source="핫딜몬",
+                               pct=d.get("discount_rate"), img=img, source="핫딜몬",
                                posted_at=checked,
                                note="사람이 확인한 가격", cafe=False))
     if not items and not found:
@@ -597,8 +628,8 @@ def src_taxmoa(now):
         if not pid:
             continue
         items.append(make_deal(mall="coupang", pid=pid, name=d.get("name"), sale=d.get("price"),
-                               orig=d.get("orig"), pct=pct, source="모아핫딜",
-                               note="사이트 표기 할인율", cafe=False))
+                               orig=d.get("orig"), pct=pct, img=d.get("img") or d.get("image"),
+                               source="모아핫딜", note="사이트 표기 할인율", cafe=False))
     return [x for x in items if x]
 
 
@@ -719,6 +750,8 @@ def _coolnovo_items(prefix, kind, source_label, max_age_h, now):
                              img=_pick_img(imgs), source=source_label, posted_at=ts,
                              note="카페 특가", cafe=True)
         url = naver_link(link, clean_name(name)) if link else None
+        if not url or not _is_naver_deal_page(url):
+            return None                      # 상품 주소를 확인할 수 없으면 넣지 않는다
         pid = "cn%d" % a["articleId"]
         return make_deal(mall="naver", pid=pid, name=name, sale=price,
                          img=_pick_img(imgs), source=source_label, posted_at=ts,
@@ -889,9 +922,12 @@ def src_cafe(cafe, now, max_age_h=3, limit=15):
                              img=_pick_img(imgs), source=cafe["label"], posted_at=ts,
                              note="커뮤니티 특가", cafe=True)
         pid = "%s%d" % (cafe["key"][:3], a["articleId"])
+        url = naver_link(link, clean_name(a["_subject"]))
+        if not _is_naver_deal_page(url):
+            return None
         return make_deal(mall="naver", pid=pid, name=a["_subject"], sale=price,
                          img=_pick_img(imgs), source=cafe["label"], posted_at=ts,
-                         url=naver_link(link, clean_name(a["_subject"])),
+                         url=url,
                          note="커뮤니티 특가", cafe=True)
 
     out = []
@@ -1004,14 +1040,21 @@ def src_sumimasen(now, max_age_h=3, limit=30):
             img_m = re.search(r'<div class="thumb"><img src="([^"]+)"', blk)
             comm = _sumimasen_comm(href)
             link = href
+            aid = re.search(r'arca\.live/b/hotdeal/(\d+)', href)
             if mall == "coupang":
-                aid = re.search(r'arca\.live/b/hotdeal/(\d+)', href)
                 if not aid:
                     continue                      # 쿠팡 상품ID를 뽑을 수 있는 글만
                 m2, l2 = _safe(_arca_link, aid.group(1)) or (None, None)
                 if m2 != "coupang":
                     continue
                 link = l2
+            else:
+                if aid:
+                    m2, l2 = _safe(_arca_link, aid.group(1)) or (None, None)
+                    if m2 == "naver":
+                        link = l2
+                if not _is_naver_deal_page(link):
+                    continue                      # 상품 주소를 확인할 수 없는 글은 뻩준다
             if mall == "coupang":
                 pid = clean_pid(link)
                 if not pid:
@@ -1032,7 +1075,7 @@ def src_sumimasen(now, max_age_h=3, limit=30):
                                  name=title, sale=_num(p_m.group(1)) if p_m else None,
                                  img=htmllib.unescape(img_m.group(1)) if img_m else None,
                                  source="%s(핫딜모음)" % comm, posted_at=ts,
-                                 url=naver_link(href, clean_name(title)),
+                                 url=naver_link(link, clean_name(title)),
                                  note="커뮤니티 특가", cafe=True)
             if item:
                 seen.add(title)
@@ -1059,6 +1102,64 @@ SOURCES = [
     ("꿀타임(역대최저가)", src_kkultime),
     ("핫딜모음", src_sumimasen),
 ]
+
+
+IMG_RE = re.compile(r'https://search\.pstatic\.net/common/\?src=[^"\'\s\\<>]+')
+
+
+def naver_image(name):
+    """상품명으로 네이버 이미지 검색을 한 번 하고 첫 쓸만한 사진 주소를 가져온다."""
+    q = urllib.parse.quote((name or "")[:35])
+    body = fetch("https://m.search.naver.com/search.naver?where=m_image&query=" + q,
+                 referer="https://m.search.naver.com/", timeout=10, limit=900_000)
+    body = body.replace("\\u0026", "&")
+    cands = []
+    for m in IMG_RE.finditer(body):
+        u = htmllib.unescape(m.group(0))
+        low = u.lower()
+        if any(bad in low for bad in ("blogpfthumb", "logo", "favicon", "profile", "sprite")):
+            continue
+        cands.append(u)
+        if len(cands) >= 40:
+            break
+    # 쇼핑 상품 사진을 먼저 고르고, 없으면 첫 이미지를 쓴다.
+    for u in cands:
+        if any(good in u.lower() for good in ("shopping-phinf", "shop-phinf", "coupangcdn")):
+            return u
+    return cands[0] if cands else None
+
+
+def pid_of(deal):
+    i = str(deal.get("id") or "")
+    return i.split("_", 1)[1] if i.startswith("c_") else None
+
+
+def fill_images(deals, limit=80, workers=6):
+    """사진이 없는 딜을 ① 다른 소스의 같은 상품 사진 → ② 네이버 이미지 검색 순서로 채운다."""
+    missing = [d for d in deals if not d.get("img")]
+    if not missing:
+        return 0
+    filled = 0
+    for d in missing:
+        pid = pid_of(d)
+        if pid and IMAGE_MAP.get(pid):
+            d["img"] = IMAGE_MAP[pid]
+            filled += 1
+    todo = [d for d in missing if not d.get("img")][:limit]
+    if not todo:
+        return filled
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(_safe, naver_image, d["name"]): d for d in todo}
+        for f in as_completed(futs):
+            d = futs[f]
+            try:
+                u = f.result()
+            except Exception:
+                u = None
+            if u:
+                d["img"] = u
+                filled += 1
+    return filled
 
 
 def resolve_path(path):
@@ -1103,7 +1204,12 @@ def main(argv=None):
 
     prev = load_prev(resolve_path(args.out))
     merged = {}
+    naver_seen = set()
     for x in items:
+        if x["mall"] == "naver":
+            if x["url"] in naver_seen:
+                continue                      # 같은 네이버 상품이 여러 소스에 있으면 하나만
+            naver_seen.add(x["url"])
         cur = merged.get(x["id"])
         if cur is None:
             merged[x["id"]] = x
@@ -1142,6 +1248,9 @@ def main(argv=None):
     deals.sort(key=lambda d: (-d["firstSeen"], -(d.get("pct") or 0), d.get("sale") or 9_999_999))
     deals = deals[:args.max]
 
+    img_filled = fill_images(deals)
+    no_img = sum(1 for d in deals if not d.get("img"))
+
     stamp = datetime.fromtimestamp(now, KST)
     payload = {
         "generatedAt": stamp.strftime("%Y-%m-%d %H:%M:%S"),
@@ -1160,8 +1269,8 @@ def main(argv=None):
     ok = sum(1 for s in stats if s["ok"])
     cu = sum(1 for d in deals if d["mall"] == "coupang")
     nv = len(deals) - cu
-    print("\n%s · %d건 저장 (쿠팡 %d · 네이버 %d) · 소스 정상 %d/%d · %s"
-          % (out, len(deals), cu, nv, ok, len(stats), payload["generatedAt"]))
+    print("\n%s · %d건 저장 (쿠팡 %d · 네이버 %d) · 사진 %d건 추가(없음 %d) · 소스 정상 %d/%d · %s"
+          % (out, len(deals), cu, nv, img_filled, no_img, ok, len(stats), payload["generatedAt"]))
     return 0
 
 
