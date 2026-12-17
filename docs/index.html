@@ -111,7 +111,12 @@
   .badge.new { background: #16a34a; color: #fff; }
   .badge.low { background: #2563eb; color: #fff; }
   .badge.pct { background: var(--hot-bg); color: var(--hot); }
-  .badge.food { background: #ea580c; color: #fff; }
+  .badge.cat { background: #f3f4f6; color: #374151; }
+  .badge.food { background: #fff7ed; color: #c2410c; }
+  @media (prefers-color-scheme: dark) {
+    .badge.cat { background: #262936; color: #e5e7eb; }
+    .badge.food { background: #3b2010; color: #fdba74; }
+  }
   .name {
     font-size: 14px; font-weight: 700; line-height: 1.36;
     margin: 0 0 8px; word-break: keep-all;
@@ -204,6 +209,32 @@
     return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
   }
 
+  function catBadge(d) {
+    var n = (d.name || '').toLowerCase();
+    if (/아이폰|iphone|갤럭시\s?s|갤럭시\s?z|플립|폴드|자급제|스마트폰|휴대폰/.test(n)) {
+      return '<span class="badge cat">📱 핸드폰</span>';
+    }
+    if (/노트북|맥북|아이패드|갤럭시탭|태블릿|모니터|tv|텔레비전|스피커|이어폰|버즈|에어팟|헤드셋|마우스|키보드|ssd|그래픽카드|공기청정기|청소기|건조기|세탁기|전자레인지|에어프라이어|선풍기|가습기|제습기|충전기|보조배터리|프린터|잉크|토너|카메라|블랙박스/.test(n)) {
+      return '<span class="badge cat">💻 전자제품</span>';
+    }
+    if (d.food || /포카리|음료|생수|커피|아메리카노|우유|두유|라면|국수|만두|김치|고기|삼겹살|소고기|닭가슴살|치킨|피자|과자|초콜릿|젤리|빵|쌀|과일|사과|귤|한라봉|참치|스팸|오뚜기|햇반|비비고|프로틴|영양제|비타민|유산균|콜라겐/.test(n)) {
+      return '<span class="badge food">🍜 식품</span>';
+    }
+    if (/의자|책상|테이블|소파|침대|매트리스|이불|베개|토퍼|커튼|러그|조명|스탠드|선반|수납|행거|인테리어|거울|시계|액자/.test(n)) {
+      return '<span class="badge cat">🛋️ 인테리어</span>';
+    }
+    if (/치약|칫솔|치간|물티슈|휴지|화장지|키친타월|세제|섬유유연제|샴푸|린스|바디워시|비누|로션|크림|선크림|마스크팩|면도기|수건|건전지|쓰레기봉투|지퍼백/.test(n)) {
+      return '<span class="badge cat">🧴 생활·욕실</span>';
+    }
+    if (/패딩|자켓|점퍼|코트|니트|맨투맨|후드|티셔츠|바지|청바지|슬랙스|신발|운동화|슬리퍼|부츠|양말|속옷|가방|백팩|모자|지갑|벨트/.test(n)) {
+      return '<span class="badge cat">👕 패션</span>';
+    }
+    if (/차량|자동차|와이퍼|세차|방향제|엔진오일|타이어|거치대/.test(n)) {
+      return '<span class="badge cat">🚗 자동차</span>';
+    }
+    return '<span class="badge cat">📦 기타</span>';
+  }
+
   function card(d) {
     var letter = (d.name || '?').replace(/[\[\]()]/g, '').trim().charAt(0) || '?';
     var img = d.img
@@ -214,10 +245,10 @@
     badges.push(d.mall === 'naver'
       ? '<span class="badge naver">🟢 네이버</span>'
       : '<span class="badge coupang">🛒 쿠팡</span>');
+    badges.push(catBadge(d));
+    if (d.pct) badges.push('<span class="badge pct">' + d.pct + '% OFF</span>');
     if (d.isNew) badges.push('<span class="badge new">NEW</span>');
     if (d.isLow) badges.push('<span class="badge low">📉 역대최저</span>');
-    if (d.pct) badges.push('<span class="badge pct">' + d.pct + '% OFF</span>');
-    if (d.food) badges.push('<span class="badge food">🍜 식품</span>');
 
     var note = [];
     if (d.orig) note.push('정가 ' + won(d.orig));
