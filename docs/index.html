@@ -277,23 +277,32 @@
     refreshBtn.disabled = true;
     setLabel('불러오는 중…');
     var t = Date.now();
-    // GitHub Pages CDN 캐시(최대 10분)를 피하려고 raw 주소를 먼저 읽고, 안 되면 같은 사이트 파일로 돌아간다.
-    return getJSON('https://raw.githubusercontent.com/scv0306/cafe-hotdeal/main/docs/deals.json?t=' + t)
-      .catch(function () { return getJSON('./deals.json?t=' + t); })
-      .then(function (data) {
-        deals = (data.deals || []).slice();
-        fetchStamp = data.generatedTs || 0;
-        stampEl.textContent = (data.generatedAt || '알 수 없음') + ' · ';
-        if (!deals.length) {
-          listEl.innerHTML = '';
-          countEl.textContent = '';
-          summaryEl.textContent = '';
-          stateEl.classList.remove('hidden');
-          stateEl.innerHTML = '<span class="big">🕒</span>지금은 조건에 맞는 핫딜이 없어요.<br />5분마다 자동으로 다시 모읍니다.';
-        } else {
-          render();
-        }
-      })
+    // GitHub Pages CDN(최대 10분)과 raw CDN(수 분) 중 먼저·더 새로운 쪽을 쓴다.
+    var sources = [
+      'https://raw.githubusercontent.com/scv0306/cafe-hotdeal/main/docs/deals.json?t=' + t,
+      './deals.json?t=' + t
+    ];
+    return Promise.all(sources.map(function (u) {
+      return getJSON(u).catch(function () { return null; });
+    })).then(function (results) {
+      var data = null;
+      results.forEach(function (d) {
+        if (d && (!data || (d.generatedTs || 0) > (data.generatedTs || 0))) data = d;
+      });
+      if (!data) throw new Error('응답 없음');
+      deals = (data.deals || []).slice();
+      fetchStamp = data.generatedTs || 0;
+      stampEl.textContent = (data.generatedAt || '알 수 없음') + ' · ';
+      if (!deals.length) {
+        listEl.innerHTML = '';
+        countEl.textContent = '';
+        summaryEl.textContent = '';
+        stateEl.classList.remove('hidden');
+        stateEl.innerHTML = '<span class="big">🕒</span>지금은 조건에 맞는 핫딜이 없어요.<br />5분마다 자동으로 다시 모읍니다.';
+      } else {
+        render();
+      }
+    })
       .then(function () {
         refreshBtn.disabled = false;
         setLabel('✓ 최신 반영');

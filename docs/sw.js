@@ -2,7 +2,7 @@
  * 화면(HTML·아이콘)은 캐시에서 먼저 주고, 딜 목록(deals.json)은 항상 새로 받아 온다.
  * 인터넷이 끊겨도 마지막으로 받은 목록은 보인다.
  */
-const CACHE = 'cafe-hotdeal-v4';
+const CACHE = 'cafe-hotdeal-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
