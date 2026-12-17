@@ -30,8 +30,8 @@ from zoneinfo import ZoneInfo
 
 # ------------------------------------------------------------------ 설정
 AFF_TAG = "AF0903137"          # 쿠팡 파트너스 추적 태그(공개 서비스에 필요한 값)
-KEEP_MINUTES = 120             # 발견 후 2시간이 지난 딜은 목록에서 내린다
-SOURCE_MAX_AGE_H = 24          # 사이트가 가격을 확인한 시각이 이보다 오래된 딜은 뺀다
+KEEP_MINUTES = 180             # 발견 후 3시간이 지난 딜은 목록에서 내린다
+SOURCE_MAX_AGE_H = 12          # 사이트가 가격을 확인한 시각이 이보다 오래된 딜은 뺀다(4시간으로 조이면 핫딜뷰 글이 통째로 빠짐)
 MAX_DEALS = 120                # 페이지에 싣는 최대 건수
 KST = ZoneInfo("Asia/Seoul")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -847,7 +847,7 @@ def _arca_link(aid):
     return None, None
 
 
-def src_arca(now, max_age_h=3, pages=(1, 2), limit=10):
+def src_arca(now, max_age_h=4, pages=(1, 2, 3), limit=20):
     rows = []
     for p in pages:
         try:
@@ -912,7 +912,7 @@ CAFES = [
 NOTICE_RE = re.compile(r'^\s*(?:\[?\s*공지|📌|필독)')
 
 
-def src_cafe(cafe, now, max_age_h=3, limit=15):
+def src_cafe(cafe, now, max_age_h=4, limit=20):
     referer = "https://cafe.naver.com/%s" % cafe["slug"]
     arts = _cafe_articles(cafe["clubid"], referer, pages=(1, 2), per=50, menus=cafe["menus"])
     if not arts:
@@ -990,7 +990,7 @@ def _kkul_product(slug):
     return pid, (htmllib.unescape(img.group(1)) if img else None)
 
 
-def src_kkultime(now, max_age_h=3, limit=12):
+def src_kkultime(now, max_age_h=4, limit=12):
     body = fetch("https://kkultime.co.kr/feed.xml", referer="https://kkultime.co.kr/hot-deals")
     rows = []
     for blk in re.findall(r"<item>(.*?)</item>", body, re.S):
@@ -1042,7 +1042,7 @@ def _sumimasen_comm(href):
     return "핫딜모음"
 
 
-def src_sumimasen(now, max_age_h=3, limit=30):
+def src_sumimasen(now, max_age_h=4, limit=50):
     out, seen = [], set()
     for store_q, mall in (("쿠팡", "coupang"), ("네이버", "naver")):
         u = "https://hotdeal.sumimasen.dev/?store=%s" % urllib.parse.quote(store_q)

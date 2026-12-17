@@ -5,7 +5,7 @@
 
 - 웹 주소: `https://scv0306.github.io/cafe-hotdeal/`
 - 수집 주기: 5분마다 (GitHub Actions)
-- 표시 기준: 발견한 지 **2시간** 이내인 딜만 (지난 딜은 자동으로 내려갑니다)
+- 표시 기준: 발견한 지 **3시간** 이내인 딜만 (지난 딜은 자동으로 내려갑니다)
 
 ## 화면
 
@@ -28,7 +28,7 @@ docs/icon-192.png, icon-512.png  앱 아이콘
 ```
 
 `collector.py` 는 `docs/deals.json` 을 읽어 **이전에 본 딜의 최초 발견 시각(firstSeen)** 을 이어받습니다.
-그래서 Actions 러너가 매번 새로 떠도 2시간 만료가 정확히 동작합니다.
+그래서 Actions 러너가 매번 새로 떠도 3시간 만료가 정확히 동작합니다.
 
 ## 수집 소스
 
@@ -57,7 +57,8 @@ docs/icon-192.png, icon-512.png  앱 아이콘
 
 ## 자주 고치는 곳
 
-- 표시 시간 바꾸기: `collector.py` 의 `KEEP_MINUTES` (기본 120분)
+- 표시 시간(만료) 바꾸기: `collector.py` 의 `KEEP_MINUTES` (기본 180분)
+- 사이트 가격 확인 유효시간: `SOURCE_MAX_AGE_H` (기본 4시간)
 - 최대 건수: 같은 파일의 `MAX_DEALS` (기본 120건)
 - 할인율 기준: `make_deal()` 안의 `pct < 70` (사이트 소스에만 적용, 카페·커뮤니티 특가는 그대로 표시)
 - 소스 추가/제거: 같은 파일 아래쪽 `SOURCES` 목록
