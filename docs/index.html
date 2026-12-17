@@ -210,6 +210,10 @@
   }
 
   function catBadge(d) {
+    if (d.cat) {
+      var cls = d.cat.indexOf('식품') >= 0 ? 'badge food' : 'badge cat';
+      return '<span class="' + cls + '">' + esc(d.cat) + '</span>';
+    }
     var n = (d.name || '').toLowerCase();
     if (/아이폰|iphone|갤럭시\s?s|갤럭시\s?z|플립|폴드|자급제|스마트폰|휴대폰/.test(n)) {
       return '<span class="badge cat">📱 핸드폰</span>';

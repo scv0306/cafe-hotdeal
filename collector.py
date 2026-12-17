@@ -220,8 +220,37 @@ def naver_link(url, name):
     return _naver_search(name)
 
 
+CAT_MAP = {
+    "food": "🍜 식품", "식품": "🍜 식품", "음식": "🍜 식품", "신선식품": "🍜 식품", "가공식품": "🍜 식품", "음료": "🍜 식품",
+    "digital": "💻 전자제품", "가전": "💻 전자제품", "디지털": "💻 전자제품", "전자": "💻 전자제품", "컴퓨터": "💻 전자제품", "가전/디지털": "💻 전자제품", "디지털/가전": "💻 전자제품",
+    "phone": "📱 핸드폰", "휴대폰": "📱 핸드폰", "스마트폰": "📱 핸드폰",
+    "office": "📎 문구·사무", "문구": "📎 문구·사무", "사무": "📎 문구·사무", "도서": "📎 문구·사무",
+    "beauty": "💄 뷰티", "뷰티": "💄 뷰티", "화장품": "💄 뷰티", "화장품/미용": "💄 뷰티",
+    "fashion": "👕 패션", "패션": "👕 패션", "의류": "👕 패션", "패션의류": "👕 패션", "패션잡화": "👕 패션",
+    "kitchen": "🍳 주방", "주방": "🍳 주방", "주방용품": "🍳 주방",
+    "household": "🧴 생활용품", "생활": "🧴 생활용품", "생활용품": "🧴 생활용품", "생활/건강": "🧴 생활용품",
+    "interior": "🛋️ 인테리어", "가구": "🛋️ 인테리어", "인테리어": "🛋️ 인테리어", "가구/인테리어": "🛋️ 인테리어", "홈인테리어": "🛋️ 인테리어",
+    "pet": "🐾 반려동물", "반려동물": "🐾 반려동물", "펫": "🐾 반려동물",
+    "auto": "🚗 자동차", "자동차": "🚗 자동차", "자동차용품": "🚗 자동차",
+    "baby": "🍼 육아", "출산": "🍼 육아", "유아": "🍼 육아", "출산/유아동": "🍼 육아",
+    "sports": "⛺ 스포츠·레저", "스포츠": "⛺ 스포츠·레저", "레저": "⛺ 스포츠·레저", "스포츠/레저": "⛺ 스포츠·레저",
+}
+
+
+def norm_cat(raw):
+    if not raw:
+        return None
+    s = str(raw).strip().lower()
+    if s in CAT_MAP:
+        return CAT_MAP[s]
+    for k, v in CAT_MAP.items():
+        if k in s:
+            return v
+    return None
+
+
 def make_deal(*, mall, pid, name, sale, orig=None, pct=None, img=None, source,
-              posted_at=None, url=None, note="", cafe=True):
+              posted_at=None, url=None, note="", cafe=True, cat=None):
     """수집 항목 하나를 카드용 dict 로 정리한다. 조건에 안 맞으면 None."""
     if not pid or not name:
         return None
@@ -269,7 +298,8 @@ def make_deal(*, mall, pid, name, sale, orig=None, pct=None, img=None, source,
         "source": source,
         "postedAt": int(posted_at) if posted_at else None,
         "note": note,
-        "food": bool(FOOD_RE.search(name)),
+        "cat": cat,
+        "food": bool(FOOD_RE.search(name)) or (cat == "🍜 식품"),
     }
 
 
@@ -550,6 +580,7 @@ def src_hotdealview(now):
                                pct=pct.group(1) if pct else None,
                                img=img_url,
                                source="핫딜뷰", posted_at=ts,
+                               cat=norm_cat(tag(b, "category")),
                                note="핫딜뷰 표기 할인율" + unit_hint, cafe=False))
     return [x for x in items if x]
 
