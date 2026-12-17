@@ -1234,6 +1234,11 @@ def pid_of(deal):
 
 def fill_images(deals, limit=80, workers=6):
     """사진이 없는 딜을 ① 다른 소스의 같은 상품 사진 → ② 네이버 이미지 검색 순서로 채운다."""
+    blocked = ("ac.arca.live", "quasarzone.com", "danuri.io", "fmkorea.com", "ppomppu.co.kr", "ruliweb.com")
+    for d in deals:
+        img = d.get("img") or ""
+        if any(h in img for h in blocked):
+            d["img"] = None
     missing = [d for d in deals if not d.get("img")]
     if not missing:
         return 0
