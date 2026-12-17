@@ -225,7 +225,7 @@
       var diff = d.prevSale - d.sale;
       note.push('직전가 ' + won(d.prevSale) + ' (' + (diff > 0 ? '▼' : '▲') + won(Math.abs(diff)) + ')');
     }
-    note.push(ago(d.firstSeen) + ' 발견');
+    note.push(d.postedAt ? ago(d.postedAt) + ' 등록' : ago(d.firstSeen) + ' 발견');
     if (d.note) note.push(d.note);
 
     var label = d.mall === 'naver' ? '네이버에서 보기' : '쿠팡에서 보기';

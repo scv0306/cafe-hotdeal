@@ -1274,7 +1274,7 @@ def main(argv=None):
             x["isLow"] = False
         deals.append(x)
 
-    deals.sort(key=lambda d: (-d["firstSeen"], -(d.get("pct") or 0), d.get("sale") or 9_999_999))
+    deals.sort(key=lambda d: (-(d.get("postedAt") or d.get("firstSeen") or 0), -(d.get("pct") or 0), d.get("sale") or 9_999_999))
     deals = deals[:args.max]
 
     img_filled = fill_images(deals)
