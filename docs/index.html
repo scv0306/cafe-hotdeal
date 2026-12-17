@@ -197,6 +197,12 @@
     return Math.floor(d / 86400) + '일 전';
   }
 
+  function clockNow() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+
   function card(d) {
     var letter = (d.name || '?').replace(/[\[\]()]/g, '').trim().charAt(0) || '?';
     var img = d.img
@@ -218,8 +224,7 @@
       var diff = d.prevSale - d.sale;
       note.push('직전가 ' + won(d.prevSale) + ' (' + (diff > 0 ? '▼' : '▲') + won(Math.abs(diff)) + ')');
     }
-    if (d.postedAt) note.push(ago(d.postedAt));
-    else note.push(ago(d.firstSeen) + ' 발견');
+    note.push(ago(d.firstSeen) + ' 발견');
     if (d.note) note.push(d.note);
 
     var label = d.mall === 'naver' ? '네이버에서 보기' : '쿠팡에서 보기';
@@ -293,8 +298,7 @@
       deals = (data.deals || []).slice();
       fetchStamp = data.generatedTs || 0;
       // 수집 시각(서버, 5분 주기)과 방금 확인한 시각을 같이 적는다 — 새로고침을 누를 때마다 확인 시각이 바뀐다.
-      var checked = new Date().toLocaleTimeString('ko-KR', { hour12: false });
-      stampEl.textContent = (data.generatedAt || '알 수 없음') + ' (확인 ' + checked + ') · ';
+      stampEl.textContent = (data.generatedAt || '알 수 없음') + ' (확인 ' + clockNow() + ') · ';
       if (!deals.length) {
         listEl.innerHTML = '';
         countEl.textContent = '';
