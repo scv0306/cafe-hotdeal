@@ -1,0 +1,25 @@
+name: update-deals
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python collector.py --out docs/deals.json
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/deals.json
+          if git diff --staged --quiet; then echo "no change"; else
+            git commit -m "deals: $(TZ=Asia/Seoul date +'%Y-%m-%d %H:%M') KST"
+            git push
+          fi
