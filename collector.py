@@ -1259,6 +1259,8 @@ def main(argv=None):
             continue
         x["firstSeen"] = int(first_seen)
         x["isNew"] = p is None
+        if not x.get("img") and p and p.get("img"):
+            x["img"] = p["img"]          # 지난 회차에 받아 둔 사진을 그대로 쓴다(이미지 검색 요청을 줄인다)
         # 직전 가격·역대 최저가 표시용(이전 회차의 deals.json 을 이어받는다)
         if p:
             prev_sale = _int(p.get("sale"))
